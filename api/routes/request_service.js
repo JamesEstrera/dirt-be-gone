@@ -113,7 +113,7 @@ router.put('/request_service/:id/status', auth, async (req, res) => {
           [customer.customer_id, msg]
         );
 
-        // Send Email
+        // Send Email (awaited so Vercel doesn't cut it off)
         const mailOptions = {
           from: process.env.EMAIL_USER,
           to: customer.email_address,
@@ -127,10 +127,8 @@ router.put('/request_service/:id/status', auth, async (req, res) => {
           `
         };
 
-        transporter.sendMail(mailOptions, (error, info) => {
-          if (error) console.log("Email Error:", error);
-          else console.log("Email sent: " + info.response);
-        });
+        const info = await transporter.sendMail(mailOptions);
+        console.log("Email sent: " + info.response);
       }
     } catch (notifErr) {
       console.error("Notification/Email Error:", notifErr.message);

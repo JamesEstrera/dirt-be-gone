@@ -97,13 +97,13 @@ router.post('/login', async (req, res) => {
 
     const token = jwt.sign(
       { id: userId, role: role },
-      process.env.JWT_SECRET || 'super_secret_laundry_key_123',
+      process.env.JWT_SECRET,
       { expiresIn: '1d' }
     );
 
     res.json({
       success: true,
-      token: token, // 👈 Send the token to React
+      token: token, 
       user: {
         id: userId,
         name: user.full_name,

@@ -26,6 +26,6 @@ app.use('/api', profileRoutes);
 app.use('/api', requestServiceRoutes); 
 app.use('/api', serviceRoutes); 
 
-app.use('/api', feedbackRoutes); // 👈 ADD THIS LINE
+app.use('/api', feedbackRoutes); 
 
 module.exports = app;
