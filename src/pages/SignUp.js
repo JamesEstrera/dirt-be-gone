@@ -89,7 +89,9 @@ const SignUp = () => {
 
     const fullName = e.target.elements.fullName.value.trim();
     const email = e.target.elements.email.value.trim();
-    const role = e.target.elements.role.value;
+    
+    // 🔥 CHANGED: Hardcoded to 'Customer' since Staff is removed from public signup
+    const role = 'Customer'; 
 
     // 🛑 Frontend Validation
     if (!GMAIL_REGEX.test(email)) {
@@ -176,13 +178,7 @@ const SignUp = () => {
               />
             </div>
 
-            <div className="input-group select-group">
-              <select name="role" className="role-select" required defaultValue="">
-                <option value="" disabled>Select your role</option>
-                <option value="Customer">Customer</option>
-                <option value="Staff">Staff</option>
-              </select>
-            </div>
+            {/* 🔥 CHANGED: Role Dropdown removed from here */}
           </div>
 
           <div className="input-group">

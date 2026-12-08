@@ -16,19 +16,15 @@ const SignIn = () => {
 
     const email = e.target.elements.email.value;
     const password = e.target.elements.password.value;
-    const selectedRole = e.target.elements.role.value;
-
-    if (!selectedRole) {
-      setError('Please select a role.');
-      setIsLoading(false);
-      return;
-    }
+    
+    // 🔥 CHANGED: Removed selectedRole because we no longer ask for it on login
 
     try {
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, role: selectedRole }),
+        // 🔥 CHANGED: Only send email and password
+        body: JSON.stringify({ email, password }),
       });
 
       const data = await response.json();
@@ -39,7 +35,7 @@ const SignIn = () => {
         localStorage.setItem('userRole', data.user.role);
         localStorage.setItem('userName', data.user.name);
         
-        // 👇 THIS IS THE FIX: Save the User ID so the Profile can load!
+        // 👇 Save the User ID so the Profile can load!
         localStorage.setItem('userId', data.user.id); 
 
         const userData = {
@@ -48,8 +44,11 @@ const SignIn = () => {
           role: data.user.role,
         };
 
-        if (selectedRole === 'Staff') {
+        // 🔥 CHANGED: Redirect based on the role the DATABASE says they are
+        if (data.user.role === 'Staff') {
           navigate('/staff-dashboard', { state: userData });
+        } else if (data.user.role === 'Admin') {
+          navigate('/admin-dashboard', { state: userData }); // Added in case you have admins
         } else {
           navigate('/customer-dashboard', { state: userData });
         }
@@ -116,18 +115,7 @@ const SignIn = () => {
             </span>
           </div>
 
-          <div className="input-group">
-            <select
-              name="role"
-              className="role-select"
-              required
-              defaultValue=""
-            >
-              <option value="" disabled>Select your role</option>
-              <option value="Customer">Customer</option>
-              <option value="Staff">Staff</option>
-            </select>
-          </div>
+          {/* 🔥 CHANGED: The Role Dropdown is completely deleted from here */}
 
           <div className="forgot-password"><a href="#forgot">Forgot password?</a></div>
           
