@@ -485,35 +485,6 @@ const CustomerDashboard = ({ services, setServices, orders, setOrders }) => {
                     </div>
                   </div>
 
-                  <div className="form-group" style={{ marginBottom: '20px', padding: '15px', backgroundColor: '#f9fafb', borderRadius: '10px', border: '1px dashed #d1d5db' }}>
-                    <label style={{ fontSize: '13px', fontWeight: '600', color: '#4b5563' }}>Have a Promo Code?</label>
-                    
-                    <div style={{ display: 'flex', gap: '8px', marginTop: '8px', width: '100%' }}>
-                      <input 
-                        type="text" placeholder="e.g. SAVE10" value={couponCode} onChange={(e) => setCouponCode(e.target.value)} 
-                        style={{ flex: 1, minWidth: 0, padding: '10px 12px', borderRadius: '8px', border: '1px solid #d1d5db', outline: 'none', fontSize: '14px' }} 
-                      />
-                      <button 
-                        type="button" onClick={applyCoupon} className="btn-blue" 
-                        style={{ flexShrink: 0, padding: '10px 16px', backgroundColor: '#4b5563', borderRadius: '8px', fontSize: '13px', fontWeight: '600' }}
-                      >
-                        Apply
-                      </button>
-                    </div>
-
-                    {appliedDiscount > 0 && <p style={{ fontSize: '12px', color: '#10b981', marginTop: '8px', fontWeight: '600' }}>✓ Coupon applied: 10% off!</p>}
-                  </div>
-
-                  <div style={{ marginBottom: '20px' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', padding: '16px', borderRadius: '10px', border: withDelivery ? '2px solid #10b981' : '1px solid #d1d5db', backgroundColor: withDelivery ? '#ecfdf5' : '#fff', cursor: 'pointer', transition: 'all 0.2s' }}>
-                      <input type="checkbox" checked={withDelivery} onChange={(e) => setWithDelivery(e.target.checked)} style={{ width: '22px', height: '22px', accentColor: '#10b981', marginRight: '12px' }} />
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: '14px', fontWeight: '700', color: withDelivery ? '#065f46' : '#1f2937' }}>Request Delivery</div>
-                        <div style={{ fontSize: '12px', color: '#6b7280' }}>Pickup and delivered to your door.</div>
-                      </div>
-                      <div style={{ fontSize: '15px', fontWeight: '800', color: '#10b981' }}>+₱50</div>
-                    </label>
-                  </div>
 
                   <button type="submit" className="btn-blue" style={{ width: '100%', padding: '14px', fontSize: '15px', opacity: isSubmittingRequest ? 0.6 : 1 }} disabled={isSubmittingRequest}>
                     {isSubmittingRequest ? 'Submitting…' : 'Confirm Service Request'}
