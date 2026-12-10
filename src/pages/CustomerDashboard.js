@@ -239,11 +239,6 @@ const CustomerDashboard = ({ services, setServices, orders, setOrders }) => {
   const [couponCode, setCouponCode] = useState('');
   const [appliedDiscount, setAppliedDiscount] = useState(0);
 
-  const applyCoupon = () => {
-    if (couponCode.toUpperCase() === 'SAVE10') { setAppliedDiscount(0.10); showToast('Coupon applied: 10% off.', 'success'); }
-    else { setAppliedDiscount(0); showToast('Invalid coupon code.', 'error'); }
-  };
-
   const weightNum = Number(newWeight) || 0;
   const selectedService = services.find(s => String(s.id || s.service_id) === String(selectedServiceId));
   const isPiece = selectedService?.unit?.toLowerCase().includes('piece') || selectedService?.unit?.toLowerCase().includes('pcs');
