@@ -41,106 +41,183 @@ router.get('/request_service', auth, async (req, res) => {
   }
 });
 
-// 2. POST: Create a new order
+// 1. TRANSACTION
+
+// 2. POST: Create a new order (WITH TRANSACTION)
 router.post('/request_service', auth, async (req, res) => {
-  const { service_id, weight, total_amount, withDelivery } = req.body;
+  const { service_id, weight, total_amount } = req.body;
 
   const safeServiceId = parseInt(String(service_id).replace(/\D/g, ''), 10);
   const safeWeight = parseFloat(weight) || 0;
-  const safeTotal = parseFloat(total_amount) || 0; 
+  const safeTotal = parseFloat(total_amount) || 0;
 
   if (!safeServiceId || safeWeight <= 0) {
-    return res.status(400).json({ success: false, message: 'Service and weight are required.' });
+    return res.status(400).json({
+      success: false,
+      message: 'Service and weight are required.'
+    });
   }
 
+  let connection;
+  let transactionStarted = false;
+
   try {
+    connection = await db.getConnection();
+
+    // START TRANSACTION
+    await connection.beginTransaction();
+    transactionStarted = true;
+
     const now = new Date();
     const formattedDate = now.toISOString().slice(0, 19).replace('T', ' ');
 
-    const [result] = await db.query(
-      `INSERT INTO Service_Request (customer_id, service_id, weight, total_amount, request_status, request_date) 
+    // INSERT LAUNDRY REQUEST
+    const [result] = await connection.query(
+      `INSERT INTO Service_Request
+       (customer_id, service_id, weight, total_amount, request_status, request_date)
        VALUES (?, ?, ?, ?, ?, ?)`,
       [req.user.id, safeServiceId, safeWeight, safeTotal, 'Pending', formattedDate]
     );
+
+    // SAVE TRANSACTION
+    await connection.commit();
+    transactionStarted = false;
 
     res.status(201).json({
       success: true,
       request_id: result.insertId,
       request_status: 'Pending'
     });
+
   } catch (err) {
-    console.error("POST Order Error:", err.message);
-    res.status(500).json({ success: false, message: 'Database error.' });
+    // CANCEL TRANSACTION IF SOMETHING FAILS
+    if (connection && transactionStarted) {
+      await connection.rollback();
+    }
+
+    console.error("POST Order Transaction Error:", err.message);
+
+    res.status(500).json({
+      success: false,
+      message: 'Database transaction failed.'
+    });
+
+  } finally {
+    if (connection) {
+      connection.release();
+    }
   }
 });
 
-// 3. PUT: Update the status (NOW WITH NOTIFICATIONS & EMAIL)
+
+// 2. TRANSACTION
+
+ // 3. PUT: Update status 
 router.put('/request_service/:id/status', auth, async (req, res) => {
   const { id } = req.params;
   const { status } = req.body;
 
-  if (!status) return res.status(400).json({ message: 'Status is required' });
+  if (!status) {
+    return res.status(400).json({ message: 'Status is required' });
+  }
 
   const cleanId = parseInt(String(id).replace(/\D/g, ''), 10);
-  if (isNaN(cleanId)) return res.status(400).json({ message: 'Invalid request ID' });
+
+  if (isNaN(cleanId)) {
+    return res.status(400).json({ message: 'Invalid request ID' });
+  }
+
+  let connection;
+  let customer;
+  let transactionStarted = false;
 
   try {
-    const [result] = await db.query(
+    connection = await db.getConnection();
+
+    // START TRANSACTION
+    await connection.beginTransaction();
+    transactionStarted = true;
+
+    // 1. UPDATE REQUEST STATUS
+    const [result] = await connection.query(
       'UPDATE Service_Request SET request_status = ? WHERE request_id = ?',
       [status, cleanId]
     );
 
     if (result.affectedRows === 0) {
+      await connection.rollback();
+      transactionStarted = false;
+
       return res.status(404).json({ message: 'Order not found' });
     }
 
-    // 🔔 NOTIFICATION LOGIC
-    try {
-      const [details] = await db.query(`
-        SELECT c.customer_id, c.email_address, c.full_name 
-        FROM Service_Request sr
-        JOIN Customer c ON sr.customer_id = c.customer_id
-        WHERE sr.request_id = ?
-      `, [cleanId]);
+    // 2. GET CUSTOMER DETAILS
+    const [details] = await connection.query(`
+      SELECT c.customer_id, c.email_address, c.full_name
+      FROM Service_Request sr
+      JOIN Customer c ON sr.customer_id = c.customer_id
+      WHERE sr.request_id = ?
+    `, [cleanId]);
 
-      const customer = details[0];
-      if (customer) {
-        const msg = `Your laundry request REQ-${cleanId} is now ${status}!`;
-        
-        // Save to Database (Website Notification)
-        await db.query(
-          'INSERT INTO Notifications (customer_id, message, is_read) VALUES (?, ?, 0)',
-          [customer.customer_id, msg]
-        );
+    customer = details[0];
 
-        // Send Email (awaited so Vercel doesn't cut it off)
-        const mailOptions = {
+    // 3. INSERT NOTIFICATION
+    if (customer) {
+      const msg = status === 'Done'
+        ? `Your laundry request REQ-${cleanId} is now Done! Your laundry is ready for pickup. Please prepare your payment when claiming your laundry.`
+        : `Your laundry request REQ-${cleanId} status is now ${status}.`;
+
+      await connection.query(
+        'INSERT INTO Notifications (customer_id, message, is_read) VALUES (?, ?, 0)',
+        [customer.customer_id, msg]
+      );
+    }
+
+    // SAVE DATABASE CHANGES
+    await connection.commit();
+    transactionStarted = false;
+
+    // 4. SEND EMAIL AFTER COMMIT
+    if (customer && customer.email_address) {
+      try {
+        await transporter.sendMail({
           from: process.env.EMAIL_USER,
           to: customer.email_address,
           subject: `Update on your Laundry Request #${cleanId}`,
           html: `
             <h2>Hi ${customer.full_name},</h2>
             <p>Your laundry request <strong>REQ-${cleanId}</strong> has been updated.</p>
-            <p>New Status: <strong style="color: #2563eb; text-transform: capitalize;">${status}</strong></p>
+            <p>New Status: <strong>${status}</strong></p>
             <br/>
             <p>Thank you for choosing Dirt Be Gone!</p>
           `
-        };
-
-        const info = await transporter.sendMail(mailOptions);
-        console.log("Email sent: " + info.response);
+        });
+      } catch (emailErr) {
+        console.error('Email Error:', emailErr.message);
       }
-    } catch (notifErr) {
-      console.error("Notification/Email Error:", notifErr.message);
     }
 
-    res.json({ success: true, message: `Status updated to ${status}` });
+    res.json({
+      success: true,
+      message: `Status updated to ${status}`
+    });
+
   } catch (err) {
-    console.error('PUT Status Error:', err.message);
-    if (err.message.includes('Payment')) {
-      return res.json({ success: true, message: 'Status updated (Payment trigger bypassed)' });
+    if (connection && transactionStarted) {
+      await connection.rollback();
     }
-    res.status(500).json({ message: 'Failed to update status' });
+
+    console.error('PUT Status Transaction Error:', err.message);
+
+    res.status(500).json({
+      success: false,
+      message: 'Failed to update request status and notification.'
+    });
+
+  } finally {
+    if (connection) {
+      connection.release();
+    }
   }
 });
 
@@ -157,16 +234,52 @@ router.get('/notifications', auth, async (req, res) => {
   }
 });
 
-// 5. PUT: Mark notifications as read
+// 3. TRANSACTION
+
+ // 5. PUT: Mark notifications as read 
 router.put('/notifications/read', auth, async (req, res) => {
+  let connection;
+  let transactionStarted = false;
+
   try {
-    await db.query(
+    connection = await db.getConnection();
+
+    // START TRANSACTION
+    await connection.beginTransaction();
+    transactionStarted = true;
+
+    // UPDATE CUSTOMER NOTIFICATIONS
+    await connection.query(
       'UPDATE Notifications SET is_read = 1 WHERE customer_id = ?',
       [req.user.id]
     );
-    res.json({ success: true });
+
+    // SAVE CHANGES
+    await connection.commit();
+    transactionStarted = false;
+
+    res.json({
+      success: true,
+      message: 'Notifications marked as read successfully.'
+    });
+
   } catch (err) {
-    res.status(500).json({ message: 'Failed to mark notifications as read' });
+    // ROLLBACK IF ERROR OCCURS
+    if (connection && transactionStarted) {
+      await connection.rollback();
+    }
+
+    console.error('Mark Notifications Transaction Error:', err.message);
+
+    res.status(500).json({
+      success: false,
+      message: 'Failed to mark notifications as read.'
+    });
+
+  } finally {
+    if (connection) {
+      connection.release();
+    }
   }
 });
 
